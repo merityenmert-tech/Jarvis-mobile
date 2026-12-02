@@ -1,0 +1,65 @@
+name: Cepte APK
+
+# Depodaki cepte-apk.zip dosyasını açar, testleri çalıştırır ve APK üretir.
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CHAQUOPY_PYTHON: python
+      CEPTE_IGNORE_THERMAL: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ZIP'i aç
+        run: |
+          test -f cepte-apk.zip || { echo "cepte-apk.zip depo ana klasöründe yok"; exit 1; }
+          rm -rf cepte-src && mkdir cepte-src
+          unzip -q cepte-apk.zip -d cepte-src
+          # ZIP tek bir üst klasörle gelmişse içeri gir.
+          if [ ! -d cepte-src/android ] && [ "$(ls cepte-src | wc -l)" = 1 ]; then
+            mv cepte-src/*/* cepte-src/ 2>/dev/null || true
+          fi
+          ls cepte-src
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+
+      - uses: android-actions/setup-android@v3
+
+      - name: SDK 35 bileşenleri
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Python testleri
+        working-directory: cepte-src/cepte
+        run: python -m unittest discover -s tests -v
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-cepte-${{ hashFiles('cepte-src/android/**/*.gradle.kts', 'cepte-src/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-cepte-
+
+      - name: APK derle
+        working-directory: cepte-src/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cepte-apk
+          path: cepte-src/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
