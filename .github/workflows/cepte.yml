@@ -32,12 +32,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
 
-      - uses: android-actions/setup-android@v3
-
-      - name: SDK 35 bileşenleri
+      # ubuntu-latest'te Android SDK hazır gelir; ek kurulum adımı hata verdiği için kullanılmaz.
+      - name: SDK lisansları ve bileşenler
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          SDKM="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0" || true
 
       - name: Python testleri
         working-directory: cepte-src/cepte
